@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Dashboard - Agomoni</title>
 
+<script src="security.js"></script>
+
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&family=Noto+Sans+Bengali&display=swap" rel="stylesheet">
 
 <style>
@@ -94,6 +96,38 @@ nav a:hover{color:#ff7a00;}
     margin-top:10px;
     border-radius:10px;
 }
+
+/* ===== SECURITY ADDITIONS (existing styles above are untouched) ===== */
+.nav-right{display:flex;align-items:center;gap:12px;}
+.logout-btn{
+    border:1px solid #ff7a00;
+    background:transparent;
+    color:white;
+    padding:6px 14px;
+    border-radius:20px;
+    cursor:pointer;
+    font-family:inherit;
+}
+.logout-btn:hover{background:#ff7a00;}
+
+.pii-row{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:10px;
+    word-break:break-all;
+}
+.eye{
+    background:rgba(255,255,255,0.1);
+    border:none;
+    border-radius:8px;
+    padding:6px 10px;
+    cursor:pointer;
+    color:white;
+    font-size:16px;
+}
+.eye:hover{background:rgba(255,122,0,0.4);}
+.note{font-size:11px;color:#aaa;margin-top:6px;}
 </style>
 </head>
 
@@ -101,12 +135,15 @@ nav a:hover{color:#ff7a00;}
 
 <nav>
 <div>
-<a href="HomePage.html" id="navHome">Home</a>
+<a href="index.html" id="navHome">Home</a>
 <a href="dashboard.html" id="navDash">Dashboard</a>
 <a href="history.html" id="navHistory">History</a>
 </div>
 
+<div class="nav-right">
+<button class="logout-btn" id="logoutBtn" onclick="doLogout()">Logout</button>
 <div class="lang-btn" onclick="toggleLanguage()" id="langBtn">EN</div>
+</div>
 </nav>
 
 <div class="container">
@@ -144,6 +181,44 @@ nav a:hover{color:#ff7a00;}
 <button class="btn" onclick="goSuggest()" id="suggestBtn">Get Suggestion</button>
 </div>
 
+<!-- ACCOUNT INFO (MASKED PII) -->
+<div class="recent">
+<h3 id="accTitle">Account Information</h3>
+<div class="grid" style="margin-top:10px;">
+
+<div class="card">
+<h3 id="lblName">Name</h3>
+<p id="valName">-</p>
+</div>
+
+<div class="card">
+<h3 id="lblEmail">Email</h3>
+<div class="pii-row">
+<span id="valEmail">-</span>
+<button class="eye" id="eyeEmail" onclick="togglePII('email')" aria-label="Show/Hide">👁</button>
+</div>
+</div>
+
+<div class="card">
+<h3 id="lblPhone">Phone</h3>
+<div class="pii-row">
+<span id="valPhone">-</span>
+<button class="eye" id="eyePhone" onclick="togglePII('phone')" aria-label="Show/Hide">👁</button>
+</div>
+</div>
+
+<div class="card">
+<h3 id="lblCard">Payment Card</h3>
+<div class="pii-row">
+<span id="valCard">-</span>
+<button class="eye" id="eyeCard" onclick="togglePII('card')" aria-label="Show/Hide">👁</button>
+</div>
+<div class="note" id="cardNote">Demo card — real card numbers are never stored.</div>
+</div>
+
+</div>
+</div>
+
 <!-- RECENT -->
 <div class="recent">
 <h3 id="recentTitle">Recent Rides</h3>
@@ -154,11 +229,12 @@ nav a:hover{color:#ff7a00;}
 
 <script>
 let currentLang=localStorage.getItem("lang")||"en";
+const $=id=>document.getElementById(id);
 
 /* LANGUAGE */
 const t={
 en:{
-welcome:"Welcome, User ",
+welcome:"Welcome, ",
 rides:"Total Rides",
 spent:"Money Spent",
 saved:"Saved Money",
@@ -168,10 +244,19 @@ suggest:"Get Suggestion",
 recent:"Recent Rides",
 home:"Home",
 dash:"Dashboard",
-history:"History"
+history:"History",
+logout:"Logout",
+acc:"Account Information",
+name:"Name",
+email:"Email",
+phone:"Phone",
+card:"Payment Card",
+cardNote:"Demo card — real card numbers are never stored.",
+show:"Show",
+hide:"Hide"
 },
 bn:{
-welcome:"স্বাগতম ",
+welcome:"স্বাগতম, ",
 rides:"মোট রাইড",
 spent:"মোট খরচ",
 saved:"সাশ্রয়",
@@ -181,7 +266,16 @@ suggest:"সাজেশন নিন",
 recent:"সাম্প্রতিক রাইড",
 home:"হোম",
 dash:"ড্যাশবোর্ড",
-history:"ইতিহাস"
+history:"ইতিহাস",
+logout:"লগআউট",
+acc:"অ্যাকাউন্টের তথ্য",
+name:"নাম",
+email:"ইমেল",
+phone:"ফোন",
+card:"পেমেন্ট কার্ড",
+cardNote:"ডেমো কার্ড — আসল কার্ড নম্বর কখনো সংরক্ষণ করা হয় না।",
+show:"দেখান",
+hide:"লুকান"
 }
 };
 
@@ -194,25 +288,83 @@ loadDashboard();
 
 function applyLang(){
 let lang=t[currentLang];
+let u=Security.getCurrentUser();
 
-document.getElementById("welcome").innerText=lang.welcome;
-document.getElementById("rides").innerText=lang.rides;
-document.getElementById("spent").innerText=lang.spent;
-document.getElementById("saved").innerText=lang.saved;
-document.getElementById("fav").innerText=lang.fav;
+$("welcome").textContent=lang.welcome+(u?u.name:"");
+$("rides").innerText=lang.rides;
+$("spent").innerText=lang.spent;
+$("saved").innerText=lang.saved;
+$("fav").innerText=lang.fav;
 
-document.getElementById("bookBtn").innerText=lang.book;
-document.getElementById("suggestBtn").innerText=lang.suggest;
-document.getElementById("recentTitle").innerText=lang.recent;
+$("bookBtn").innerText=lang.book;
+$("suggestBtn").innerText=lang.suggest;
+$("recentTitle").innerText=lang.recent;
 
-document.getElementById("navHome").innerText=lang.home;
-document.getElementById("navDash").innerText=lang.dash;
-document.getElementById("navHistory").innerText=lang.history;
+$("navHome").innerText=lang.home;
+$("navDash").innerText=lang.dash;
+$("navHistory").innerText=lang.history;
+$("logoutBtn").innerText=lang.logout;
 
-document.getElementById("langBtn").innerText=currentLang==="en"?"EN":"বাংলা";
+$("accTitle").innerText=lang.acc;
+$("lblName").innerText=lang.name;
+$("lblEmail").innerText=lang.email;
+$("lblPhone").innerText=lang.phone;
+$("lblCard").innerText=lang.card;
+$("cardNote").innerText=lang.cardNote;
+
+["email","phone","card"].forEach(k=>{
+    $("eye"+k[0].toUpperCase()+k.slice(1)).title=pii[k]&&pii[k].shown?lang.hide:lang.show;
+});
+
+$("langBtn").innerText=currentLang==="en"?"EN":"বাংলা";
 }
 
-/* 🔥 MAIN LOGIC */
+/* =====================================================
+   MASKED PII + SHOW/HIDE EYE TOGGLES
+   The real value lives only in JS memory; the DOM holds the
+   masked value until the user clicks the eye (auto re-masks in 15s).
+   ===================================================== */
+const DEMO_CARD="4111111111115678";
+let pii={};
+let piiTimers={};
+
+function loadProfile(){
+let u=Security.getCurrentUser();
+if(!u) return;
+
+pii={
+    email:{full:u.email,masked:Security.maskEmail(u.email),shown:false},
+    phone:{full:u.phone,masked:Security.maskPhone(u.phone),shown:false},
+    card:{full:DEMO_CARD.replace(/(\d{4})(?=\d)/g,"$1-"),masked:Security.maskCard(DEMO_CARD),shown:false}
+};
+
+$("valName").textContent=u.name;          /* textContent → XSS-safe */
+renderPII("email");
+renderPII("phone");
+renderPII("card");
+}
+
+function renderPII(k){
+let p=pii[k];
+let cap=k[0].toUpperCase()+k.slice(1);
+$("val"+cap).textContent=p.shown?p.full:p.masked;
+$("eye"+cap).textContent=p.shown?"🙈":"👁";
+$("eye"+cap).title=p.shown?t[currentLang].hide:t[currentLang].show;
+}
+
+function togglePII(k){
+pii[k].shown=!pii[k].shown;
+renderPII(k);
+
+clearTimeout(piiTimers[k]);
+if(pii[k].shown){
+    piiTimers[k]=setTimeout(()=>{pii[k].shown=false;renderPII(k);},15000);
+}
+}
+
+/* =====================================================
+   DASHBOARD STATS
+   ===================================================== */
 function loadDashboard(){
 
 let rides = JSON.parse(localStorage.getItem("rides")) || [];
@@ -224,8 +376,8 @@ let saved = 0;
 let count = {bike:0, auto:0, car:0};
 
 rides.forEach(r=>{
-    moneySpent += r.fare;
-    count[r.vehicle]++;
+    moneySpent += Number(r.fare)||0;
+    if(count[r.vehicle]!==undefined) count[r.vehicle]++;
 
     if(r.vehicle==="bike") saved += 50;
     if(r.vehicle==="auto") saved += 30;
@@ -240,19 +392,19 @@ if(rides.length>0){
 }
 
 /* UPDATE UI */
-document.getElementById("totalRides").innerText = totalRides;
-document.getElementById("moneySpent").innerText = "₹"+moneySpent;
-document.getElementById("savedMoney").innerText = "₹"+saved;
-document.getElementById("favRide").innerText = fav.toUpperCase();
+$("totalRides").innerText = totalRides;
+$("moneySpent").innerText = "₹"+moneySpent;
+$("savedMoney").innerText = "₹"+saved;
+$("favRide").innerText = fav.toUpperCase();
 
-/* RECENT RIDES */
-let recentContainer=document.getElementById("recentRides");
+/* RECENT RIDES — values are sanitized before going into innerHTML */
+let recentContainer=$("recentRides");
 recentContainer.innerHTML="";
 
 rides.slice().reverse().slice(0,3).forEach(r=>{
     let html=`
     <div class="ride">
-        📍 ${r.from} → ${r.to} | ₹${r.fare}
+        📍 ${Security.sanitizeHTML(r.from)} → ${Security.sanitizeHTML(r.to)} | ₹${Number(r.fare)||0}
     </div>`;
     recentContainer.innerHTML+=html;
 });
@@ -268,8 +420,17 @@ function goSuggest(){
 window.location.href="suggestion.html";
 }
 
+function doLogout(){
+Security.logout("logout");
+}
+
 /* INIT */
 window.onload=function(){
+if(!Security.isAuthenticated()) return;   /* route guard in security.js is already redirecting */
+
+Security.startInactivity();               /* warning @90s, auto-logout @2 min */
+
+loadProfile();
 applyLang();
 loadDashboard();
 };
