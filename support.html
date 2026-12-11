@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Support - Agomoni</title>
 
+<script src="security.js"></script>
+
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&family=Noto+Sans+Bengali&display=swap" rel="stylesheet">
 
 <style>
@@ -123,6 +125,18 @@ textarea{resize:none;height:90px;}
     margin-top:5px;
     color:#ccc;
 }
+
+/* ===== SECURITY ADDITIONS (existing styles above are untouched) ===== */
+.sec-msg{margin:12px 0;}
+.mitem{
+    background:rgba(0,0,0,0.4);
+    padding:10px;
+    border-radius:8px;
+    margin-top:8px;
+    font-size:13px;
+    word-break:break-word;
+}
+.mitem small{display:block;color:#aaa;margin-top:4px;}
 </style>
 </head>
 
@@ -181,11 +195,17 @@ textarea{resize:none;height:90px;}
 
 <h3 id="msgTitle">Send Message</h3>
 
-<input id="name" placeholder="Your Name">
-<input id="email" placeholder="Your Email">
-<textarea id="msg" placeholder="Describe your issue"></textarea>
+<input id="name" placeholder="Your Name" maxlength="60">
+<input id="email" placeholder="Your Email" maxlength="100">
+<textarea id="msg" placeholder="Describe your issue" maxlength="500"></textarea>
+
+<div class="sec-msg" id="status"></div>
 
 <button class="btn" onclick="sendMessage()" id="sendBtn">Send Message</button>
+
+<hr style="margin:18px 0 10px; opacity:0.2;">
+<h3 id="histTitle">Your Recent Messages</h3>
+<div id="msgList"></div>
 
 </div>
 
@@ -195,6 +215,8 @@ textarea{resize:none;height:90px;}
 
 <script>
 let currentLang=localStorage.getItem("lang")||"en";
+const $=id=>document.getElementById(id);
+const esc=Security.sanitizeHTML;
 
 /* LANGUAGE */
 const t={
@@ -207,7 +229,13 @@ send:"Send Message",
 home:"Home",
 dash:"Dashboard",
 support:"Support",
-alert:"Message Sent!"
+alert:"Message Sent!",
+fill:"Fill all fields",
+badEmail:"Enter a valid email address.",
+hist:"Your Recent Messages",
+yourName:"Your Name",
+yourEmail:"Your Email",
+issue:"Describe your issue"
 },
 bn:{
 title:"সহায়তা কেন্দ্র",
@@ -218,9 +246,31 @@ send:"পাঠান",
 home:"হোম",
 dash:"ড্যাশবোর্ড",
 support:"সহায়তা",
-alert:"মেসেজ পাঠানো হয়েছে!"
+alert:"মেসেজ পাঠানো হয়েছে!",
+fill:"সব তথ্য পূরণ করুন",
+badEmail:"সঠিক ইমেল দিন।",
+hist:"আপনার সাম্প্রতিক মেসেজ",
+yourName:"আপনার নাম",
+yourEmail:"আপনার ইমেল",
+issue:"আপনার সমস্যা লিখুন"
 }
 };
+
+/* ---------- SECURITY HELPERS ---------- */
+
+/* remove control chars, collapse spaces, cap length.
+   HTML is kept as TEXT and escaped on output, so "<script>" shows as plain text. */
+function cleanText(s,max){
+return String(s||"").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g," ")
+    .replace(/[ \t]+/g," ").trim().slice(0,max);
+}
+
+function setStatus(text,type){
+let m=$("status");
+if(!text){m.className="sec-msg";m.textContent="";return;}
+m.textContent=text;                 /* textContent = XSS-safe */
+m.className="sec-msg show "+(type||"error");
+}
 
 function toggleLanguage(){
 currentLang=currentLang==="en"?"bn":"en";
@@ -231,39 +281,61 @@ applyLang();
 function applyLang(){
 let lang=t[currentLang];
 
-document.getElementById("title").innerText=lang.title;
-document.getElementById("contactTitle").innerText=lang.contact;
-document.getElementById("faqTitle").innerText=lang.faq;
-document.getElementById("msgTitle").innerText=lang.msg;
-document.getElementById("sendBtn").innerText=lang.send;
+$("title").innerText=lang.title;
+$("contactTitle").innerText=lang.contact;
+$("faqTitle").innerText=lang.faq;
+$("msgTitle").innerText=lang.msg;
+$("sendBtn").innerText=lang.send;
+$("histTitle").innerText=lang.hist;
+$("name").placeholder=lang.yourName;
+$("email").placeholder=lang.yourEmail;
+$("msg").placeholder=lang.issue;
 
-document.getElementById("navHome").innerText=lang.home;
-document.getElementById("navDash").innerText=lang.dash;
-document.getElementById("navSupport").innerText=lang.support;
+$("navHome").innerText=lang.home;
+$("navDash").innerText=lang.dash;
+$("navSupport").innerText=lang.support;
 
-document.getElementById("langBtn").innerText=currentLang==="en"?"EN":"বাংলা";
+$("langBtn").innerText=currentLang==="en"?"EN":"বাংলা";
+}
+
+/* SHOW SAVED MESSAGES — escaped, email masked (legacy raw entries are safe too) */
+function loadMessages(){
+let list=[];
+try{list=JSON.parse(localStorage.getItem("supportMsgs"))||[];}catch(e){}
+
+$("msgList").innerHTML=list.slice(-3).reverse().map(m=>
+    `<div class="mitem"><b>${esc(m.name)}</b> (${esc(Security.maskEmail(m.email))})<br>${esc(m.msg)}<small>${esc(m.date||"")}</small></div>`
+).join("");
 }
 
 /* MESSAGE */
 function sendMessage(){
-let name=document.getElementById("name").value;
-let email=document.getElementById("email").value;
-let msg=document.getElementById("msg").value;
+let name=cleanText($("name").value,60);
+let email=cleanText($("email").value,100).toLowerCase();
+let msg=cleanText($("msg").value,500);
 
 if(name===""||email===""||msg===""){
-alert("Fill all fields");
+setStatus(t[currentLang].fill,"error");
 return;
 }
 
-let data=JSON.parse(localStorage.getItem("supportMsgs"))||[];
+if(!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email)){
+setStatus(t[currentLang].badEmail,"error");
+return;
+}
+
+let data=[];
+try{data=JSON.parse(localStorage.getItem("supportMsgs"))||[];}catch(e){}
 data.push({name,email,msg,date:new Date().toLocaleString()});
 localStorage.setItem("supportMsgs",JSON.stringify(data));
 
-alert(t[currentLang].alert);
+setStatus(t[currentLang].alert,"success");
 
-document.getElementById("name").value="";
-document.getElementById("email").value="";
-document.getElementById("msg").value="";
+$("name").value="";
+$("email").value="";
+$("msg").value="";
+
+loadMessages();
 }
 
 /* FAQ */
@@ -272,7 +344,10 @@ let ans=el.querySelector(".answer");
 ans.style.display=ans.style.display==="block"?"none":"block";
 }
 
-window.onload=applyLang;
+window.onload=function(){
+applyLang();
+loadMessages();
+};
 </script>
 
 </body>
