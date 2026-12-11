@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Smart Suggestion - Agomoni</title>
 
+<!-- SECURITY: shared module (suggestion.html is in Security.CFG.protectedPages) -->
+<script src="security.js"></script>
+
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&family=Noto+Sans+Bengali&display=swap" rel="stylesheet">
 
 <style>
@@ -122,6 +125,31 @@ select option{
     font-size:12px;
     background:#ff7a00;
 }
+
+/* ===== SECURITY ADDITIONS (existing styles above are untouched) ===== */
+.container{height:auto;min-height:90vh;padding:20px 0;}
+textarea{
+    width:100%;
+    padding:12px;
+    border-radius:10px;
+    border:none;
+    background:rgba(255,255,255,0.1);
+    color:white;
+    resize:none;
+    height:80px;
+    margin:10px 0;
+    font-family:inherit;
+}
+.sec-msg{margin-top:12px;}
+.fb{
+    background:rgba(0,0,0,0.4);
+    padding:10px;
+    border-radius:8px;
+    margin-top:8px;
+    font-size:13px;
+    word-break:break-word;
+}
+.fb small{display:block;color:#aaa;margin-top:4px;}
 </style>
 </head>
 
@@ -164,13 +192,25 @@ select option{
 
 <button class="btn" id="suggestBtn" onclick="suggestRide()">Get Suggestion</button>
 
+<div class="sec-msg" id="msg"></div>
+
 <div class="result" id="resultBox"></div>
+
+<!-- FEEDBACK (XSS-safe) -->
+<hr style="margin:22px 0 15px;opacity:0.2;">
+<h3 id="fbTitle">Feedback</h3>
+<textarea id="fbText" maxlength="300" placeholder="Was this suggestion helpful?"></textarea>
+<button class="btn" id="fbBtn" onclick="submitFeedback()">Submit Feedback</button>
+<div class="sec-msg" id="fbMsg"></div>
+<div id="fbList"></div>
 
 </div>
 </div>
 
 <script>
 let currentLang=localStorage.getItem("lang")||"en";
+const $=id=>document.getElementById(id);
+const esc=Security.sanitizeHTML;
 
 const t={
 en:{
@@ -189,7 +229,13 @@ safe:"Safest ride",
 msgBike:"Best for short distance, low traffic and saving money.",
 msgAuto:"Balanced option for medium distance and moderate traffic.",
 msgCar:"Recommended for long distance, heavy traffic or bad weather.",
-fare:"Estimated Fare: ₹"
+fare:"Estimated Fare: ₹",
+badDist:"Enter a valid distance between 0.1 and 1000 km.",
+fbTitle:"Feedback",
+fbPh:"Was this suggestion helpful?",
+fbBtn:"Submit Feedback",
+fbEmpty:"Please write some feedback first.",
+fbOk:"Thanks for your feedback!"
 },
 bn:{
 title:"স্মার্ট সাজেশন",
@@ -207,9 +253,32 @@ safe:"সবচেয়ে নিরাপদ",
 msgBike:"কম দূরত্ব ও কম খরচের জন্য সেরা।",
 msgAuto:"মাঝারি দূরত্বের জন্য ভালো।",
 msgCar:"দীর্ঘ দূরত্ব বা খারাপ আবহাওয়ার জন্য সেরা।",
-fare:"ভাড়া: ₹"
+fare:"ভাড়া: ₹",
+badDist:"০.১ থেকে ১০০০ কিমির মধ্যে সঠিক দূরত্ব দিন।",
+fbTitle:"মতামত",
+fbPh:"এই সাজেশনটি কি কাজে লেগেছে?",
+fbBtn:"মতামত পাঠান",
+fbEmpty:"আগে কিছু লিখুন।",
+fbOk:"আপনার মতামতের জন্য ধন্যবাদ!"
 }
 };
+
+/* ---------- SECURITY HELPERS ---------- */
+
+/* remove control chars, collapse whitespace, cap length.
+   HTML is NOT stripped here — it is kept as text and escaped on output,
+   so "<script>" is displayed literally as plain text. */
+function cleanText(s,max){
+return String(s||"").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g," ")
+    .replace(/[ \t]+/g," ").trim().slice(0,max);
+}
+
+function setMsg(id,text,type){
+let m=$(id);
+if(!text){m.className="sec-msg";m.textContent="";return;}
+m.textContent=text;                  /* textContent = XSS-safe */
+m.className="sec-msg show "+(type||"error");
+}
 
 function toggleLanguage(){
 currentLang=currentLang==="en"?"bn":"en";
@@ -220,22 +289,34 @@ applyLang();
 function applyLang(){
 let lang=t[currentLang];
 
-document.getElementById("title").innerText=lang.title;
-document.getElementById("distance").placeholder=lang.distance;
-document.getElementById("suggestBtn").innerText=lang.btn;
+$("title").innerText=lang.title;
+$("distance").placeholder=lang.distance;
+$("suggestBtn").innerText=lang.btn;
 
-document.getElementById("navHome").innerText=lang.home;
-document.getElementById("navBook").innerText=lang.book;
-document.getElementById("navSuggest").innerText=lang.suggest;
+$("navHome").innerText=lang.home;
+$("navBook").innerText=lang.book;
+$("navSuggest").innerText=lang.suggest;
 
-document.getElementById("langBtn").innerText=currentLang==="en"?"EN":"বাংলা";
+$("fbTitle").innerText=lang.fbTitle;
+$("fbText").placeholder=lang.fbPh;
+$("fbBtn").innerText=lang.fbBtn;
+
+$("langBtn").innerText=currentLang==="en"?"EN":"বাংলা";
 }
 
 function suggestRide(){
 
-let d=parseFloat(document.getElementById("distance").value);
-let traffic=document.getElementById("traffic").value;
-let weather=document.getElementById("weather").value;
+let d=parseFloat($("distance").value);
+let traffic=$("traffic").value;
+let weather=$("weather").value;
+
+/* INPUT VALIDATION */
+if(isNaN(d) || d<0.1 || d>1000){
+setMsg("msg",t[currentLang].badDist,"error");
+$("resultBox").style.display="none";
+return;
+}
+setMsg("msg","");
 
 let vehicle,msg,fare,tag;
 
@@ -263,16 +344,51 @@ tag=t[currentLang].safe;
 let html=`
 <h3>${t[currentLang][vehicle]} Recommended</h3>
 <p>${msg}</p>
-<p><b>${t[currentLang].fare}${fare}</b></p>
+<p><b>${t[currentLang].fare}${Math.round(fare*100)/100}</b></p>
 <div class="tag">${tag}</div>
 `;
 
-let box=document.getElementById("resultBox");
+let box=$("resultBox");
 box.innerHTML=html;
 box.style.display="block";
 }
 
-window.onload=applyLang;
+/* =====================================================
+   FEEDBACK — cleaned before storing, escaped before displaying
+   ===================================================== */
+function loadFeedback(){
+let list=[];
+try{list=JSON.parse(localStorage.getItem("feedbacks"))||[];}catch(e){}
+
+$("fbList").innerHTML=list.slice(-3).reverse().map(f=>
+    `<div class="fb">${esc(f.text)}<small>${esc(f.user||"")} · ${esc(f.date||"")}</small></div>`
+).join("");
+}
+
+function submitFeedback(){
+let text=cleanText($("fbText").value,300);
+if(!text){setMsg("fbMsg",t[currentLang].fbEmpty,"error");return;}
+
+let u=Security.getCurrentUser();
+let list=[];
+try{list=JSON.parse(localStorage.getItem("feedbacks"))||[];}catch(e){}
+
+list.push({
+    text:text,
+    user:u?Security.maskEmail(u.email):"",   /* PII masked */
+    date:new Date().toLocaleString()
+});
+localStorage.setItem("feedbacks",JSON.stringify(list));
+
+$("fbText").value="";
+setMsg("fbMsg",t[currentLang].fbOk,"success");
+loadFeedback();
+}
+
+window.onload=function(){
+applyLang();
+loadFeedback();
+};
 </script>
 
 </body>
