@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Signup - Agomoni</title>
 
+<script src="security.js"></script>
+
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&family=Noto+Sans+Bengali&display=swap" rel="stylesheet">
 
 <style>
@@ -71,6 +73,34 @@ font-weight:bold;
 }
 
 .small{margin-top:10px;}
+
+/* ===== SECURITY ADDITIONS (existing styles above are untouched) ===== */
+.container{height:auto;min-height:90vh;padding:20px 0;}
+.btn{cursor:pointer;}
+.btn:disabled{opacity:0.6;cursor:not-allowed;}
+
+select{
+width:100%;
+padding:12px;
+margin-bottom:12px;
+border:none;
+border-radius:8px;
+background:rgba(255,255,255,0.1);
+color:white;
+}
+select option{background:#1a1a1a;color:white;}
+
+.meter{height:8px;border-radius:6px;background:rgba(255,255,255,0.12);overflow:hidden;margin:-4px 0 6px;}
+.meter-bar{height:100%;width:0;border-radius:6px;transition:width .3s,background .3s;}
+.meter-bar.weak{background:#ff3b3b;}
+.meter-bar.medium{background:#ffb020;}
+.meter-bar.strong{background:#2ecc71;}
+.meter-label{font-size:13px;text-align:left;margin-bottom:6px;font-weight:600;}
+.rules{list-style:none;text-align:left;font-size:12px;color:#ccc;margin-bottom:12px;columns:2;}
+.rules li::before{content:"✖ ";color:#ff3b3b;}
+.rules li.ok{color:#2ecc71;}
+.rules li.ok::before{content:"✔ ";color:#2ecc71;}
+.sec-msg{margin-top:12px;}
 </style>
 </head>
 
@@ -89,12 +119,31 @@ font-weight:bold;
 
 <h2 id="title">Create Account</h2>
 
-<input id="name" placeholder="Name">
-<input id="email" placeholder="Email">
-<input id="pass" type="password" placeholder="Password">
-<input id="confirm" type="password" placeholder="Confirm Password">
+<input id="name" placeholder="Name" autocomplete="name">
+<input id="email" placeholder="Email" autocomplete="email">
+<input id="phone" placeholder="Phone (10 digits)" autocomplete="tel" inputmode="tel">
+<input id="pass" type="password" placeholder="Password" autocomplete="new-password">
+
+<!-- LIVE STRENGTH METER -->
+<div class="meter"><div class="meter-bar" id="meterBar"></div></div>
+<div class="meter-label" id="meterLabel"></div>
+<ul class="rules" id="rules">
+<li data-rule="length"></li>
+<li data-rule="upper"></li>
+<li data-rule="lower"></li>
+<li data-rule="number"></li>
+<li data-rule="special"></li>
+<li data-rule="common"></li>
+</ul>
+
+<input id="confirm" type="password" placeholder="Confirm Password" autocomplete="new-password">
+
+<select id="secQ"></select>
+<input id="secA" placeholder="Your Answer" autocomplete="off">
 
 <button class="btn" id="signupBtn" onclick="signup()">Sign Up</button>
+
+<div class="sec-msg" id="msg"></div>
 
 <p class="small" id="loginText">
 Already have account? <a href="Login.html">Login</a>
@@ -111,25 +160,69 @@ en:{
 title:"Create Account",
 name:"Name",
 email:"Email",
+phone:"Phone (10 digits)",
 pass:"Password",
 confirm:"Confirm Password",
+secA:"Your Answer",
 signup:"Sign Up",
 login:"Already have account?",
 loginBtn:"Login",
-home:"Home"
+home:"Home",
+meter:"Password strength: ",
+weak:"Weak",
+medium:"Medium",
+strong:"Strong",
+r_length:"8+ characters",
+r_upper:"Uppercase letter",
+r_lower:"Lowercase letter",
+r_number:"Number",
+r_special:"Special character",
+r_common:"Not a common password",
+fill:"Please fill in all fields.",
+badName:"Enter a valid name (no < or > characters).",
+badEmail:"Enter a valid email address.",
+badPhone:"Enter a valid 10-digit phone number.",
+mismatch:"Passwords do not match.",
+weakPw:"Password must have 8+ characters, uppercase, lowercase, a number, a special character, and must not be a common password.",
+exists:"An account with this email or phone already exists.",
+ok:"Account created! Redirecting to login…",
+err:"Something went wrong: "
 },
 bn:{
 title:"অ্যাকাউন্ট তৈরি করুন",
 name:"নাম",
 email:"ইমেল",
+phone:"ফোন (১০ সংখ্যা)",
 pass:"পাসওয়ার্ড",
 confirm:"পাসওয়ার্ড নিশ্চিত করুন",
+secA:"আপনার উত্তর",
 signup:"সাইন আপ",
 login:"অ্যাকাউন্ট আছে?",
 loginBtn:"লগইন",
-home:"হোম"
+home:"হোম",
+meter:"পাসওয়ার্ডের শক্তি: ",
+weak:"দুর্বল",
+medium:"মাঝারি",
+strong:"শক্তিশালী",
+r_length:"৮+ অক্ষর",
+r_upper:"বড় হাতের অক্ষর",
+r_lower:"ছোট হাতের অক্ষর",
+r_number:"সংখ্যা",
+r_special:"বিশেষ চিহ্ন",
+r_common:"সাধারণ পাসওয়ার্ড নয়",
+fill:"সব তথ্য পূরণ করুন।",
+badName:"সঠিক নাম দিন (< বা > ব্যবহার করবেন না)।",
+badEmail:"সঠিক ইমেল দিন।",
+badPhone:"সঠিক ১০ সংখ্যার ফোন নম্বর দিন।",
+mismatch:"পাসওয়ার্ড মিলছে না।",
+weakPw:"পাসওয়ার্ডে ৮+ অক্ষর, বড় ও ছোট হাতের অক্ষর, সংখ্যা ও বিশেষ চিহ্ন থাকতে হবে এবং সাধারণ পাসওয়ার্ড হওয়া যাবে না।",
+exists:"এই ইমেল বা ফোন দিয়ে অ্যাকাউন্ট আগে থেকেই আছে।",
+ok:"অ্যাকাউন্ট তৈরি হয়েছে! লগইনে নিয়ে যাওয়া হচ্ছে…",
+err:"সমস্যা হয়েছে: "
 }
 };
+
+const $=id=>document.getElementById(id);
 
 function toggleLanguage(){
 currentLang=currentLang==="en"?"bn":"en";
@@ -140,30 +233,120 @@ applyLang();
 function applyLang(){
 let lang=t[currentLang];
 
-document.getElementById("title").innerText=lang.title;
-document.getElementById("name").placeholder=lang.name;
-document.getElementById("email").placeholder=lang.email;
-document.getElementById("pass").placeholder=lang.pass;
-document.getElementById("confirm").placeholder=lang.confirm;
-document.getElementById("signupBtn").innerText=lang.signup;
-document.getElementById("homeBtn").innerText=lang.home;
+$("title").innerText=lang.title;
+$("name").placeholder=lang.name;
+$("email").placeholder=lang.email;
+$("phone").placeholder=lang.phone;
+$("pass").placeholder=lang.pass;
+$("confirm").placeholder=lang.confirm;
+$("secA").placeholder=lang.secA;
+$("signupBtn").innerText=lang.signup;
+$("homeBtn").innerText=lang.home;
 
-document.getElementById("loginText").innerHTML=
-lang.login+' <a href="login.html">'+lang.loginBtn+'</a>';
+$("loginText").innerHTML=
+lang.login+' <a href="Login.html">'+lang.loginBtn+'</a>';
 
-document.getElementById("langBtn").innerText=currentLang==="en"?"EN":"বাংলা";
+/* security question list */
+let sel=$("secQ"), keep=sel.value;
+sel.innerHTML="";
+Object.keys(Security.QUESTIONS).forEach(k=>{
+    let o=document.createElement("option");
+    o.value=k; o.textContent=Security.QUESTIONS[k][currentLang];
+    sel.appendChild(o);
+});
+if(keep) sel.value=keep;
+
+document.querySelectorAll("#rules li").forEach(li=>{
+    li.textContent=lang["r_"+li.dataset.rule];
+});
+updateMeter();
+
+$("langBtn").innerText=currentLang==="en"?"EN":"বাংলা";
 }
 
-function signup(){
-let p=document.getElementById("pass").value;
-let c=document.getElementById("confirm").value;
+/* LIVE STRENGTH METER */
+function updateMeter(){
+let pw=$("pass").value;
+let r=Security.checkPassword(pw);
+let L=t[currentLang];
+let pct=!pw?0:{weak:33,medium:66,strong:100}[r.label];
 
-if(p!==c){alert("Password mismatch");return;}
+let bar=$("meterBar");
+bar.style.width=pct+"%";
+bar.className="meter-bar "+(pw?r.label:"");
 
-alert("Account Created!");
+$("meterLabel").textContent=L.meter+(pw?L[r.label]:"—");
+
+document.querySelectorAll("#rules li").forEach(li=>{
+    li.className=r.checks[li.dataset.rule]?"ok":"";
+});
 }
 
-window.onload=applyLang;
+function showMsg(text,type){
+let m=$("msg");
+if(!text){m.className="sec-msg";m.textContent="";return;}
+m.textContent=text;               /* textContent = XSS-safe */
+m.className="sec-msg show "+(type||"error");
+}
+
+async function signup(){
+let L=t[currentLang];
+let name=$("name").value.trim();
+let email=$("email").value.trim().toLowerCase();
+let phoneRaw=$("phone").value.trim();
+let p=$("pass").value;
+let c=$("confirm").value;
+let q=$("secQ").value;
+let a=$("secA").value.trim().toLowerCase();
+
+if(!name||!email||!phoneRaw||!p||!c||!a) return showMsg(L.fill);
+if(name.length<2||/[<>]/.test(name)) return showMsg(L.badName);
+if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showMsg(L.badEmail);
+
+let d=phoneRaw.replace(/\D/g,"");
+if(!(d.length===10||(d.length===12&&d.startsWith("91")))) return showMsg(L.badPhone);
+let phone="+91"+d.slice(-10);
+
+if(p!==c) return showMsg(L.mismatch);
+if(!Security.checkPassword(p).valid) return showMsg(L.weakPw);
+
+if(Security.findUser(email)||Security.findUser(phone)) return showMsg(L.exists);
+
+$("signupBtn").disabled=true;
+try{
+    let salt=Security.randomHex(16);
+    let secSalt=Security.randomHex(16);
+
+    let user={
+        name:name,
+        email:email,
+        phone:phone,
+        salt:salt,
+        passHash:await Security.hashPassword(p,salt),   /* SHA-256 — plain password is never stored */
+        passwordHistory:[],
+        secQ:q,
+        secSalt:secSalt,
+        secAnsHash:await Security.hashPassword(a,secSalt),
+        passwordUpdatedAt:Date.now(),
+        createdAt:Date.now()
+    };
+
+    let users=Security.getUsers();
+    users.push(user);
+    Security.saveUsers(users);
+
+    showMsg(L.ok,"success");
+    setTimeout(()=>{window.location.href="Login.html?reason=registered";},1500);
+}catch(e){
+    $("signupBtn").disabled=false;
+    showMsg(L.err+e.message);
+}
+}
+
+window.onload=function(){
+applyLang();
+$("pass").addEventListener("input",updateMeter);
+};
 </script>
 
 </body>
