@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Login - Agomoni</title>
 
+<script src="security.js"></script>
+
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&family=Noto+Sans+Bengali&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 
@@ -112,6 +114,34 @@ input{
 }
 
 .small{font-size:12px;color:#ccc;margin-top:10px;}
+
+/* ===== SECURITY ADDITIONS (existing styles above are untouched) ===== */
+.container{height:auto;min-height:90vh;padding:20px 0;}
+.btn:disabled{opacity:0.6;cursor:not-allowed;}
+.forgot{text-align:right;font-size:12px;margin:-5px 0 12px;}
+.forgot a{color:#ff7a00;}
+.demo-btn{
+    width:100%;
+    margin-top:12px;
+    padding:8px;
+    background:transparent;
+    border:1px dashed rgba(255,255,255,0.4);
+    border-radius:8px;
+    color:#ccc;
+    font-size:12px;
+    cursor:pointer;
+    font-family:inherit;
+}
+.demo-btn:hover{border-color:#ff7a00;color:#ff7a00;}
+.otp-box{
+    background:rgba(255,122,0,0.15);
+    border:1px dashed #ff7a00;
+    border-radius:8px;
+    padding:10px;
+    margin-bottom:8px;
+    font-size:13px;
+}
+.otp-timer{font-size:12px;color:#ccc;margin-bottom:6px;}
 </style>
 </head>
 
@@ -130,7 +160,12 @@ input{
 
         <h2 id="title">Login to your account</h2>
 
-        <input id="inputField" placeholder="Email or Phone">
+        <div class="sec-msg" id="msg"></div>
+
+        <input id="inputField" placeholder="Email or Phone" autocomplete="username">
+        <input id="pass" type="password" placeholder="Password" autocomplete="current-password">
+
+        <div class="forgot"><a href="#" id="forgotLink" onclick="openForgot();return false;">Forgot Password?</a></div>
 
         <button class="btn" id="continueBtn" onclick="login()">Continue</button>
 
@@ -145,7 +180,54 @@ input{
             Don't have an account? <a href="Signup.html">Sign Up</a>
         </p>
 
+        <button class="demo-btn" id="simBtn" onclick="simulateExpiry()">Simulate 31-Day Expiry</button>
+
     </div>
+</div>
+
+<!-- FORGOT PASSWORD MODAL -->
+<div class="sec-overlay" id="fpModal">
+  <div class="sec-modal">
+    <h3 id="fpTitle">Reset Password</h3>
+    <div class="sec-msg" id="fpMsg"></div>
+
+    <div id="fpStep1">
+      <p id="fpS1Text">Enter your registered email or phone.</p>
+      <input id="fpId" placeholder="Email or Phone">
+      <button class="sec-btn" id="fpNext1" onclick="fpStep1()">Next</button>
+    </div>
+
+    <div id="fpStep2" style="display:none">
+      <p id="fpQ"></p>
+      <input id="fpAns" placeholder="Your Answer" autocomplete="off">
+      <button class="sec-btn" id="fpNext2" onclick="fpStep2()">Verify</button>
+    </div>
+
+    <div id="fpStep3" style="display:none">
+      <div class="otp-box" id="otpBox"></div>
+      <div class="otp-timer" id="otpTimer"></div>
+      <input id="fpOtp" maxlength="6" inputmode="numeric" placeholder="Enter 6-digit OTP" autocomplete="one-time-code">
+      <input id="fpNew" type="password" placeholder="New Password" autocomplete="new-password">
+      <input id="fpConf" type="password" placeholder="Confirm New Password" autocomplete="new-password">
+      <button class="sec-btn" id="fpNext3" onclick="fpStep3()">Reset Password</button>
+      <button class="sec-btn alt" id="fpResend" onclick="sendOtp()">Resend OTP</button>
+    </div>
+
+    <button class="sec-btn alt" id="fpCancel" onclick="closeForgot()">Cancel</button>
+  </div>
+</div>
+
+<!-- FORCED RESET (30-DAY EXPIRY) MODAL -->
+<div class="sec-overlay" id="expModal">
+  <div class="sec-modal">
+    <h3 id="expTitle">Password Expired</h3>
+    <p id="expText">Your password is older than 30 days. Please set a new one to continue.</p>
+    <div class="sec-msg" id="expMsg"></div>
+    <input id="expNew" type="password" placeholder="New Password" autocomplete="new-password">
+    <input id="expConf" type="password" placeholder="Confirm New Password" autocomplete="new-password">
+    <button class="sec-btn" id="expBtn" onclick="submitExpired()">Update Password</button>
+    <button class="sec-btn alt" id="expCancel" onclick="cancelExpired()">Cancel</button>
+  </div>
 </div>
 
 <script>
@@ -155,26 +237,106 @@ const t={
 en:{
 title:"Login to your account",
 input:"Email or Phone",
+pass:"Password",
 continue:"Continue",
 or:"or",
 google:"Continue with Google",
 apple:"Continue with Apple",
 signup:"Don't have an account?",
 signupBtn:"Sign Up",
-home:"Home"
+home:"Home",
+forgot:"Forgot Password?",
+simulate:"Simulate 31-Day Expiry",
+fill:"Enter your email/phone and password.",
+invalid:"Invalid credentials. {n} attempt(s) left.",
+locked:"Too many failed attempts. Try again in {n}s.",
+timeout:"You were logged out due to inactivity.",
+auth:"Please log in to continue.",
+registered:"Account created. Please log in.",
+resetOk:"Password updated. Please log in with your new password.",
+cryptoErr:"Security error: ",
+expTitle:"Password Expired",
+expText:"Your password is older than 30 days. Please set a new one to continue.",
+newPw:"New Password",
+confPw:"Confirm New Password",
+update:"Update Password",
+cancel:"Cancel",
+mismatch:"Passwords do not match.",
+weakPw:"Password must have 8+ characters, uppercase, lowercase, a number, a special character, and must not be a common password.",
+reused:"You cannot reuse an old password.",
+fpTitle:"Reset Password",
+fpS1:"Enter your registered email or phone.",
+next:"Next",
+verify:"Verify",
+yourAns:"Your Answer",
+notFound:"Account not found.",
+wrongAns:"Incorrect answer. {n} attempt(s) left.",
+tooMany:"Too many wrong answers. Please try again later.",
+demoOtp:"Demo OTP (would be sent by SMS/email): ",
+otpIn:"Enter 6-digit OTP",
+otpLeft:"OTP expires in ",
+otpExpired:"OTP expired. Click Resend OTP.",
+otpWrong:"Incorrect OTP.",
+otpLocked:"Too many wrong OTPs. Click Resend OTP.",
+resend:"Resend OTP",
+reset:"Reset Password",
+simNeed:"Type a registered email/phone above first.",
+simOk:"Password age for {u} set to 31 days. Now log in to see the forced reset."
 },
 bn:{
 title:"আপনার অ্যাকাউন্টে লগইন করুন",
 input:"ইমেল বা ফোন",
+pass:"পাসওয়ার্ড",
 continue:"চালিয়ে যান",
 or:"অথবা",
 google:"গুগল দিয়ে চালিয়ে যান",
 apple:"অ্যাপল দিয়ে চালিয়ে যান",
 signup:"অ্যাকাউন্ট নেই?",
 signupBtn:"সাইন আপ",
-home:"হোম"
+home:"হোম",
+forgot:"পাসওয়ার্ড ভুলে গেছেন?",
+simulate:"৩১ দিনের মেয়াদ শেষ সিমুলেট করুন",
+fill:"ইমেল/ফোন এবং পাসওয়ার্ড দিন।",
+invalid:"ভুল তথ্য। আর {n} বার চেষ্টা করতে পারবেন।",
+locked:"অনেকবার ভুল হয়েছে। {n} সেকেন্ড পরে আবার চেষ্টা করুন।",
+timeout:"নিষ্ক্রিয়তার কারণে আপনাকে লগআউট করা হয়েছে।",
+auth:"চালিয়ে যেতে লগইন করুন।",
+registered:"অ্যাকাউন্ট তৈরি হয়েছে। লগইন করুন।",
+resetOk:"পাসওয়ার্ড আপডেট হয়েছে। নতুন পাসওয়ার্ড দিয়ে লগইন করুন।",
+cryptoErr:"নিরাপত্তা ত্রুটি: ",
+expTitle:"পাসওয়ার্ডের মেয়াদ শেষ",
+expText:"আপনার পাসওয়ার্ড ৩০ দিনের বেশি পুরনো। চালিয়ে যেতে নতুন পাসওয়ার্ড দিন।",
+newPw:"নতুন পাসওয়ার্ড",
+confPw:"নতুন পাসওয়ার্ড নিশ্চিত করুন",
+update:"পাসওয়ার্ড আপডেট করুন",
+cancel:"বাতিল",
+mismatch:"পাসওয়ার্ড মিলছে না।",
+weakPw:"পাসওয়ার্ডে ৮+ অক্ষর, বড় ও ছোট হাতের অক্ষর, সংখ্যা ও বিশেষ চিহ্ন থাকতে হবে এবং সাধারণ পাসওয়ার্ড হওয়া যাবে না।",
+reused:"আগের কোনো পাসওয়ার্ড আবার ব্যবহার করা যাবে না।",
+fpTitle:"পাসওয়ার্ড রিসেট",
+fpS1:"নিবন্ধিত ইমেল বা ফোন দিন।",
+next:"পরবর্তী",
+verify:"যাচাই করুন",
+yourAns:"আপনার উত্তর",
+notFound:"অ্যাকাউন্ট পাওয়া যায়নি।",
+wrongAns:"ভুল উত্তর। আর {n} বার চেষ্টা করতে পারবেন।",
+tooMany:"অনেকবার ভুল উত্তর। পরে আবার চেষ্টা করুন।",
+demoOtp:"ডেমো OTP (আসলে SMS/ইমেলে যাবে): ",
+otpIn:"৬ সংখ্যার OTP দিন",
+otpLeft:"OTP শেষ হবে ",
+otpExpired:"OTP-র মেয়াদ শেষ। আবার OTP পাঠান।",
+otpWrong:"ভুল OTP।",
+otpLocked:"অনেকবার ভুল OTP। আবার OTP পাঠান।",
+resend:"আবার OTP পাঠান",
+reset:"পাসওয়ার্ড রিসেট করুন",
+simNeed:"আগে উপরে নিবন্ধিত ইমেল/ফোন লিখুন।",
+simOk:"{u}-এর পাসওয়ার্ডের বয়স ৩১ দিন করা হয়েছে। এখন লগইন করে জোরপূর্বক রিসেট দেখুন।"
 }
 };
+
+const $=id=>document.getElementById(id);
+const L=()=>t[currentLang];
+const fmt=(s,n)=>s.replace("{n}",n).replace("{u}",n);
 
 function toggleLanguage(){
 currentLang=currentLang==="en"?"bn":"en";
@@ -185,27 +347,286 @@ applyLang();
 function applyLang(){
 let lang=t[currentLang];
 
-document.getElementById("title").innerText=lang.title;
-document.getElementById("inputField").placeholder=lang.input;
-document.getElementById("continueBtn").innerText=lang.continue;
-document.getElementById("orText").innerText=lang.or;
-document.getElementById("googleBtn").innerHTML='<i class="fab fa-google"></i> '+lang.google;
-document.getElementById("appleBtn").innerHTML='<i class="fab fa-apple"></i> '+lang.apple;
-document.getElementById("homeBtn").innerText=lang.home;
+$("title").innerText=lang.title;
+$("inputField").placeholder=lang.input;
+$("pass").placeholder=lang.pass;
+$("continueBtn").innerText=lang.continue;
+$("orText").innerText=lang.or;
+$("googleBtn").innerHTML='<i class="fab fa-google"></i> '+lang.google;
+$("appleBtn").innerHTML='<i class="fab fa-apple"></i> '+lang.apple;
+$("homeBtn").innerText=lang.home;
+$("forgotLink").innerText=lang.forgot;
+$("simBtn").innerText=lang.simulate;
 
-document.getElementById("signupText").innerHTML=
-lang.signup+' <a href="signup.html">'+lang.signupBtn+'</a>';
+$("signupText").innerHTML=
+lang.signup+' <a href="Signup.html">'+lang.signupBtn+'</a>';
 
-document.getElementById("langBtn").innerText=currentLang==="en"?"EN":"বাংলা";
+/* modals */
+$("expTitle").innerText=lang.expTitle;
+$("expText").innerText=lang.expText;
+$("expNew").placeholder=lang.newPw;
+$("expConf").placeholder=lang.confPw;
+$("expBtn").innerText=lang.update;
+$("expCancel").innerText=lang.cancel;
+
+$("fpTitle").innerText=lang.fpTitle;
+$("fpS1Text").innerText=lang.fpS1;
+$("fpId").placeholder=lang.input;
+$("fpNext1").innerText=lang.next;
+$("fpAns").placeholder=lang.yourAns;
+$("fpNext2").innerText=lang.verify;
+$("fpOtp").placeholder=lang.otpIn;
+$("fpNew").placeholder=lang.newPw;
+$("fpConf").placeholder=lang.confPw;
+$("fpNext3").innerText=lang.reset;
+$("fpResend").innerText=lang.resend;
+$("fpCancel").innerText=lang.cancel;
+if(fpUser) $("fpQ").textContent=Security.QUESTIONS[fpUser.secQ][currentLang];
+
+$("langBtn").innerText=currentLang==="en"?"EN":"বাংলা";
 }
 
-function login(){
-let val=document.getElementById("inputField").value;
-if(val===""){alert("Enter details");return;}
-alert("Logging in...");
+/* ---------- message helper (textContent = XSS-safe) ---------- */
+function setMsg(id,text,type){
+let m=$(id);
+if(!text){m.className="sec-msg";m.textContent="";return;}
+m.textContent=text;
+m.className="sec-msg show "+(type||"error");
+}
+const showMsg=(t_,ty)=>setMsg("msg",t_,ty);
+
+/* =====================================================
+   BRUTE-FORCE LOCKOUT — 3 wrong attempts → 60s lock
+   (stored in localStorage so a page refresh doesn't reset it)
+   ===================================================== */
+const MAX_ATTEMPTS=3, LOCK_MS=60*1000;
+let lockTimer=null;
+
+function lockState(){
+try{return JSON.parse(localStorage.getItem("loginLock"))||{attempts:0,lockUntil:0};}
+catch(e){return {attempts:0,lockUntil:0};}
+}
+function saveLock(s){localStorage.setItem("loginLock",JSON.stringify(s));}
+
+function tickLock(){
+let s=lockState();
+let rem=Math.ceil((s.lockUntil-Date.now())/1000);
+let btn=$("continueBtn");
+
+if(rem>0){
+    btn.disabled=true;
+    showMsg(fmt(L().locked,rem),"error");
+    if(!lockTimer) lockTimer=setInterval(tickLock,1000);
+}else{
+    if(lockTimer){clearInterval(lockTimer);lockTimer=null;}
+    if(s.lockUntil){s.lockUntil=0;saveLock(s);showMsg("");}
+    btn.disabled=false;
+}
 }
 
-window.onload=applyLang;
+function registerFail(){
+let s=lockState();
+s.attempts++;
+if(s.attempts>=MAX_ATTEMPTS){
+    s.attempts=0;
+    s.lockUntil=Date.now()+LOCK_MS;
+    saveLock(s);
+    tickLock();
+}else{
+    saveLock(s);
+    showMsg(fmt(L().invalid,MAX_ATTEMPTS-s.attempts),"error");
+}
+}
+
+/* =====================================================
+   SHARED: new-password validation
+   ===================================================== */
+async function validateNewPassword(user,pw,cf){
+if(pw!==cf) return "mismatch";
+if(!Security.checkPassword(pw).valid) return "weakPw";
+if(await Security.isPasswordReused(user,pw)) return "reused";
+return "";
+}
+
+/* =====================================================
+   LOGIN
+   ===================================================== */
+let expUser=null;
+
+async function login(){
+let s=lockState();
+if(s.lockUntil>Date.now()){tickLock();return;}
+
+let id=$("inputField").value.trim();
+let pw=$("pass").value;
+if(!id||!pw){showMsg(L().fill,"error");return;}
+
+try{
+    let user=Security.findUser(id);
+    let ok=false;
+    if(user) ok=(await Security.hashPassword(pw,user.salt))===user.passHash;
+
+    if(!ok){registerFail();return;}      /* same message for unknown user / wrong password */
+
+    saveLock({attempts:0,lockUntil:0});
+
+    /* 30-DAY EXPIRY CHECK */
+    if(Security.isPasswordExpired(user)){
+        expUser=user;
+        setMsg("expMsg","");
+        $("expNew").value="";$("expConf").value="";
+        $("expModal").classList.add("open");
+        return;
+    }
+
+    finishLogin(user);
+}catch(e){
+    showMsg(L().cryptoErr+e.message,"error");
+}
+}
+
+function finishLogin(user){
+Security.startSession(user);
+window.location.href="dashboard.html";
+}
+
+/* ---------- forced reset (expired password) ---------- */
+async function submitExpired(){
+let np=$("expNew").value, cf=$("expConf").value;
+let err=await validateNewPassword(expUser,np,cf);
+if(err){setMsg("expMsg",L()[err],"error");return;}
+
+await Security.setPassword(expUser,np);
+$("expModal").classList.remove("open");
+finishLogin(expUser);
+}
+
+function cancelExpired(){
+expUser=null;
+$("expModal").classList.remove("open");
+$("pass").value="";
+}
+
+/* ---------- demo: make the account 31 days old ---------- */
+function simulateExpiry(){
+let user=Security.findUser($("inputField").value);
+if(!user){
+    let all=Security.getUsers();
+    if(all.length===1) user=all[0];
+}
+if(!user){showMsg(L().simNeed,"info");return;}
+
+user.passwordUpdatedAt=Date.now()-31*24*60*60*1000;
+Security.updateUser(user);
+showMsg(fmt(L().simOk,Security.maskEmail(user.email)),"success");
+}
+
+/* =====================================================
+   FORGOT PASSWORD — question → OTP (2 min) → new password
+   ===================================================== */
+let fpUser=null, fpFails=0, otp=null, otpExp=0, otpFails=0, otpInt=null;
+
+function openForgot(){
+fpUser=null;fpFails=0;otp=null;
+setMsg("fpMsg","");
+["fpId","fpAns","fpOtp","fpNew","fpConf"].forEach(i=>$(i).value="");
+$("fpStep1").style.display="block";
+$("fpStep2").style.display="none";
+$("fpStep3").style.display="none";
+$("fpModal").classList.add("open");
+}
+
+function closeForgot(){
+clearInterval(otpInt);otpInt=null;
+otp=null;fpUser=null;
+$("fpModal").classList.remove("open");
+}
+
+function fpStep1(){
+let user=Security.findUser($("fpId").value);
+if(!user){setMsg("fpMsg",L().notFound,"error");return;}
+fpUser=user;
+setMsg("fpMsg","");
+$("fpQ").textContent=Security.QUESTIONS[user.secQ][currentLang];
+$("fpStep1").style.display="none";
+$("fpStep2").style.display="block";
+}
+
+async function fpStep2(){
+let ans=$("fpAns").value.trim().toLowerCase();
+let h=await Security.hashPassword(ans,fpUser.secSalt);
+
+if(h!==fpUser.secAnsHash){
+    fpFails++;
+    if(fpFails>=3){closeForgot();showMsg(L().tooMany,"error");return;}
+    setMsg("fpMsg",fmt(L().wrongAns,3-fpFails),"error");
+    return;
+}
+setMsg("fpMsg","");
+$("fpStep2").style.display="none";
+$("fpStep3").style.display="block";
+sendOtp();
+}
+
+function sendOtp(){
+otp=Security.generateOTP();
+otpExp=Date.now()+Security.CFG.otpTtlMs;     /* 2 minutes */
+otpFails=0;
+$("fpOtp").value="";
+setMsg("fpMsg","");
+
+/* DEMO ONLY: no SMS/email backend, so the OTP is shown on screen */
+$("otpBox").textContent=L().demoOtp+otp;
+
+clearInterval(otpInt);
+otpInt=setInterval(updateOtpTimer,1000);
+updateOtpTimer();
+}
+
+function updateOtpTimer(){
+let rem=Math.max(0,Math.ceil((otpExp-Date.now())/1000));
+let mm=String(Math.floor(rem/60)).padStart(2,"0");
+let ss=String(rem%60).padStart(2,"0");
+$("otpTimer").textContent=L().otpLeft+mm+":"+ss;
+if(rem<=0){clearInterval(otpInt);otpInt=null;}
+}
+
+async function fpStep3(){
+if(!otp||Date.now()>otpExp){setMsg("fpMsg",L().otpExpired,"error");return;}
+
+if($("fpOtp").value.trim()!==otp){
+    otpFails++;
+    if(otpFails>=3){otp=null;setMsg("fpMsg",L().otpLocked,"error");return;}
+    setMsg("fpMsg",L().otpWrong,"error");
+    return;
+}
+
+let np=$("fpNew").value, cf=$("fpConf").value;
+let err=await validateNewPassword(fpUser,np,cf);   /* includes old-password reuse block */
+if(err){setMsg("fpMsg",L()[err],"error");return;}
+
+await Security.setPassword(fpUser,np);
+saveLock({attempts:0,lockUntil:0});
+closeForgot();
+tickLock();
+showMsg(L().resetOk,"success");
+}
+
+/* =====================================================
+   INIT
+   ===================================================== */
+window.onload=function(){
+applyLang();
+
+let reason=new URLSearchParams(location.search).get("reason");
+if(reason==="timeout") showMsg(L().timeout,"info");
+else if(reason==="auth") showMsg(L().auth,"info");
+else if(reason==="registered") showMsg(L().registered,"success");
+
+tickLock();   /* resume an active lockout after refresh */
+
+$("pass").addEventListener("keydown",e=>{if(e.key==="Enter")login();});
+};
 </script>
 
 </body>
