@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Book Ride - Agomoni</title>
 
+<!-- SECURITY: route guard + inactivity timer (runs on load) -->
+<script src="security.js"></script>
+
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&family=Noto+Sans+Bengali&display=swap" rel="stylesheet">
 
 <style>
@@ -93,6 +96,40 @@ select option{
     margin:15px 0;
     font-weight:bold;
 }
+
+/* ===== SECURITY ADDITIONS (existing styles above are untouched) ===== */
+.container{height:auto;min-height:90vh;padding:20px 0;}
+textarea{
+    width:100%;
+    padding:12px;
+    border-radius:8px;
+    border:none;
+    background:rgba(255,255,255,0.1);
+    color:white;
+    resize:none;
+    height:70px;
+    font-family:inherit;
+}
+.paybox,.driver{
+    background:rgba(0,0,0,0.35);
+    border-left:4px solid #ff7a00;
+    border-radius:10px;
+    padding:12px;
+    margin-bottom:15px;
+    font-size:14px;
+    line-height:1.7;
+}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;word-break:break-all;}
+.eye{
+    background:rgba(255,255,255,0.1);
+    border:none;
+    border-radius:8px;
+    padding:5px 10px;
+    cursor:pointer;
+    color:white;
+    font-size:15px;
+}
+.eye:hover{background:rgba(255,122,0,0.4);}
 </style>
 </head>
 
@@ -113,11 +150,15 @@ select option{
 <h2 id="title">Book Your Ride</h2>
 
 <div class="input-box">
-<input id="pickup" placeholder="Pickup Location">
+<input id="pickup" placeholder="Pickup Location" maxlength="120">
 </div>
 
 <div class="input-box">
-<input id="drop" placeholder="Drop Location">
+<input id="drop" placeholder="Drop Location" maxlength="120">
+</div>
+
+<div class="input-box">
+<textarea id="notes" maxlength="200" placeholder="Notes for driver (optional)"></textarea>
 </div>
 
 <div class="input-box">
@@ -144,7 +185,39 @@ select option{
 </select>
 </div>
 
+<!-- PAYMENT (masked, with Show/Hide) -->
+<div class="input-box">
+<select id="payMethod" onchange="onPayChange()">
+<option value="cash">Cash</option>
+<option value="upi">UPI</option>
+<option value="card">Card</option>
+</select>
+</div>
+
+<div class="input-box" id="payDetailBox" style="display:none;">
+<input id="payDetail" type="password" autocomplete="off" oninput="updatePay()" placeholder="UPI ID">
+</div>
+
+<div class="paybox">
+<div class="row">
+<span><span id="payLbl">Payment:</span> <span id="paySum">—</span></span>
+<button type="button" class="eye" id="payEye" aria-label="Show/Hide payment">👁</button>
+</div>
+</div>
+
+<!-- DRIVER (masked phone, with Show/Hide) -->
+<div class="driver">
+<b id="drvTitle">Your Driver</b>
+<div id="drvName"></div>
+<div class="row">
+<span><span id="phLbl">Phone:</span> <span id="drvPhone"></span></span>
+<button type="button" class="eye" id="drvEye" aria-label="Show/Hide phone">👁</button>
+</div>
+</div>
+
 <div class="fare" id="fareText">Estimated Fare: ₹0</div>
+
+<div class="sec-msg" id="msg"></div>
 
 <button class="btn" id="calcBtn" onclick="calculateFare()">Calculate Fare</button>
 <br><br>
@@ -156,34 +229,144 @@ select option{
 <script>
 let currentLang=localStorage.getItem("lang")||"en";
 let currentFare = 0; // 🔥 STORE CALCULATED FARE
+const $=id=>document.getElementById(id);
 
 const t={
 en:{
 title:"Book Your Ride",
 pickup:"Pickup Location",
 drop:"Drop Location",
+notes:"Notes for driver (optional)",
 calc:"Calculate Fare",
 confirm:"Confirm Ride",
 fare:"Estimated Fare: ₹",
 home:"Home",
 book:"Book",
 alert:"Ride Confirmed!",
-error:"Please fill all fields and calculate fare"
+error:"Please fill all fields and calculate fare",
+cash:"Cash",
+upi:"UPI",
+card:"Card",
+upiPh:"UPI ID (name@bank)",
+cardPh:"Card number",
+payLbl:"Payment:",
+drvTitle:"Your Driver",
+phLbl:"Phone:",
+badPay:"Enter a valid UPI ID or card number."
 },
 bn:{
 title:"রাইড বুক করুন",
 pickup:"পিকআপ লোকেশন",
 drop:"ড্রপ লোকেশন",
+notes:"ড্রাইভারের জন্য নোট (ঐচ্ছিক)",
 calc:"ভাড়া হিসাব করুন",
 confirm:"রাইড নিশ্চিত করুন",
 fare:"ভাড়া: ",
 home:"হোম",
 book:"বুকিং",
 alert:"রাইড নিশ্চিত হয়েছে!",
-error:"সব তথ্য পূরণ করুন এবং ভাড়া হিসাব করুন"
+error:"সব তথ্য পূরণ করুন এবং ভাড়া হিসাব করুন",
+cash:"ক্যাশ",
+upi:"UPI",
+card:"কার্ড",
+upiPh:"UPI আইডি (name@bank)",
+cardPh:"কার্ড নম্বর",
+payLbl:"পেমেন্ট:",
+drvTitle:"আপনার ড্রাইভার",
+phLbl:"ফোন:",
+badPay:"সঠিক UPI আইডি বা কার্ড নম্বর দিন।"
 }
 };
 
+/* ---------- SECURITY HELPERS ---------- */
+
+/* strip tags + control chars + cap length (applied to pickup/drop/notes before storing) */
+function clean(s,max){
+return Security.stripTags(String(s||"").replace(/[\u0000-\u001F\u007F]/g," "))
+    .replace(/\s+/g," ").trim().slice(0,max);
+}
+
+function showMsg(text,type){
+let m=$("msg");
+if(!text){m.className="sec-msg";m.textContent="";return;}
+m.textContent=text;                 /* textContent = XSS-safe */
+m.className="sec-msg show "+(type||"error");
+}
+
+/* Show/Hide toggle: masked by default, auto re-masks after 15 seconds */
+const reveal={};
+function secret(sid,bid,masked,full){
+let s=$(sid), b=$(bid);
+reveal[sid]=reveal[sid]||{shown:false,tm:null};
+let st=reveal[sid];
+function r(){s.textContent=st.shown?full:masked;b.textContent=st.shown?"🙈":"👁";}
+b.onclick=function(){
+    st.shown=!st.shown;
+    clearTimeout(st.tm);
+    if(st.shown) st.tm=setTimeout(function(){st.shown=false;r();},15000);
+    r();
+};
+r();
+}
+
+function luhn(n){
+let sum=0,alt=false;
+for(let i=n.length-1;i>=0;i--){
+    let d=+n[i];
+    if(alt){d*=2;if(d>9)d-=9;}
+    sum+=d;alt=!alt;
+}
+return sum%10===0;
+}
+
+/* demo driver (a real app would get this from the server) */
+const DRIVERS=[
+{name:"Rajesh Kumar",phone:"+919876543210",plate:"TN 23 AB 1234"},
+{name:"Suman Das",phone:"+919830012345",plate:"WB 02 CD 5678"},
+{name:"Arun Pillai",phone:"+919447098765",plate:"TN 32 EF 9012"}
+];
+const driver=DRIVERS[Math.floor(Math.random()*DRIVERS.length)];
+
+function renderDriver(){
+$("drvName").textContent=driver.name+" · "+driver.plate;
+secret("drvPhone","drvEye",Security.maskPhone(driver.phone),driver.phone);
+}
+
+/* ---------- PAYMENT ---------- */
+function onPayChange(){
+let m=$("payMethod").value;
+$("payDetailBox").style.display=m==="cash"?"none":"block";
+$("payDetail").value="";
+$("payDetail").placeholder=m==="upi"?t[currentLang].upiPh:t[currentLang].cardPh;
+updatePay();
+}
+
+function updatePay(){
+let m=$("payMethod").value, v=$("payDetail").value.trim();
+let masked="—", full="—";
+
+if(m==="cash"){masked=full=t[currentLang].cash;}
+else if(m==="upi"&&v){masked=Security.maskEmail(v);full=v;}
+else if(m==="card"){
+    let d=v.replace(/\D/g,"");
+    if(d.length>=4){masked=Security.maskCard(d);full=d.replace(/(\d{4})(?=\d)/g,"$1 ");}
+}
+secret("paySum","payEye",masked,full);
+}
+
+function payInfo(){
+let m=$("payMethod").value, v=$("payDetail").value.trim();
+if(m==="cash") return {ok:true,method:"cash",masked:"CASH"};
+if(m==="upi"){
+    return /^[\w.\-]{2,}@[a-zA-Z]{2,}$/.test(v)
+        ?{ok:true,method:"upi",masked:Security.maskEmail(v)}:{ok:false};
+}
+let d=v.replace(/\D/g,"");
+return (d.length>=13&&d.length<=19&&luhn(d))
+    ?{ok:true,method:"card",masked:Security.maskCard(d)}:{ok:false};
+}
+
+/* ---------- LANGUAGE ---------- */
 function toggleLanguage(){
 currentLang=currentLang==="en"?"bn":"en";
 localStorage.setItem("lang",currentLang);
@@ -193,25 +376,38 @@ applyLang();
 function applyLang(){
 let lang=t[currentLang];
 
-document.getElementById("title").innerText=lang.title;
-document.getElementById("pickup").placeholder=lang.pickup;
-document.getElementById("drop").placeholder=lang.drop;
-document.getElementById("calcBtn").innerText=lang.calc;
-document.getElementById("confirmBtn").innerText=lang.confirm;
-document.getElementById("fareText").innerText=lang.fare+"0";
+$("title").innerText=lang.title;
+$("pickup").placeholder=lang.pickup;
+$("drop").placeholder=lang.drop;
+$("notes").placeholder=lang.notes;
+$("calcBtn").innerText=lang.calc;
+$("confirmBtn").innerText=lang.confirm;
+$("fareText").innerText=lang.fare+(currentFare||0);
 
-document.getElementById("navHome").innerText=lang.home;
-document.getElementById("navBook").innerText=lang.book;
+$("navHome").innerText=lang.home;
+$("navBook").innerText=lang.book;
 
-document.getElementById("langBtn").innerText=currentLang==="en"?"EN":"বাংলা";
+let pm=$("payMethod");
+pm.options[0].text=lang.cash;
+pm.options[1].text=lang.upi;
+pm.options[2].text=lang.card;
+$("payDetail").placeholder=pm.value==="upi"?lang.upiPh:lang.cardPh;
+$("payLbl").innerText=lang.payLbl;
+$("drvTitle").innerText=lang.drvTitle;
+$("phLbl").innerText=lang.phLbl;
+
+$("langBtn").innerText=currentLang==="en"?"EN":"বাংলা";
+
+renderDriver();
+updatePay();
 }
 
 /* CALCULATE FARE */
 function calculateFare(){
 
-let vehicle=document.getElementById("vehicle").value;
-let traffic=document.getElementById("traffic").value;
-let weather=document.getElementById("weather").value;
+let vehicle=$("vehicle").value;
+let traffic=$("traffic").value;
+let weather=$("weather").value;
 
 let base=0;
 
@@ -234,37 +430,50 @@ else if(weather==="storm") base+=60;
 currentFare = base;
 
 /* SHOW */
-document.getElementById("fareText").innerText =
-    t[currentLang].fare + base;
+$("fareText").innerText = t[currentLang].fare + base;
+showMsg("");
 }
 
 /* CONFIRM RIDE (🔥 MAIN LOGIC) */
 function confirmRide(){
 
-let pickup=document.getElementById("pickup").value.trim();
-let drop=document.getElementById("drop").value.trim();
-let vehicle=document.getElementById("vehicle").value;
+/* SANITIZE before storing */
+let pickup=clean($("pickup").value,120);
+let drop=clean($("drop").value,120);
+let notes=clean($("notes").value,200);
+let vehicle=$("vehicle").value;
 
 /* VALIDATION */
 if(pickup==="" || drop==="" || currentFare===0){
-alert(t[currentLang].error);
+showMsg(t[currentLang].error);
+return;
+}
+
+let pay=payInfo();
+if(!pay.ok){
+showMsg(t[currentLang].badPay);
 return;
 }
 
 /* GET OLD DATA */
 let rides = JSON.parse(localStorage.getItem("rides")) || [];
 
-/* ADD NEW RIDE */
+/* ADD NEW RIDE — full card/UPI is NEVER stored, only the masked form */
 rides.push({
   from: pickup,
   to: drop,
   fare: currentFare,
   vehicle: vehicle,
-  date: new Date().toLocaleString()
+  date: new Date().toLocaleString(),
+  notes: notes,
+  driver: {name:driver.name, phone:driver.phone},
+  pay: {method:pay.method, masked:pay.masked},
+  receipt: "AGO-"+Security.randomHex(4).toUpperCase()
 });
 
 /* SAVE */
 localStorage.setItem("rides", JSON.stringify(rides));
+$("payDetail").value="";
 
 /* SUCCESS */
 alert(t[currentLang].alert);
@@ -273,7 +482,19 @@ alert(t[currentLang].alert);
 window.location.href="dashboard.html";
 }
 
-window.onload=applyLang;
+window.onload=function(){
+if(!Security.isAuthenticated()) return;   /* guard in security.js is already redirecting */
+Security.startInactivity();               /* warning @90s, logout @2 min */
+
+/* prefill from the home page (set by index.html), then discard */
+let p=localStorage.getItem("pickup"), d=localStorage.getItem("drop");
+if(p) $("pickup").value=clean(p,120);
+if(d) $("drop").value=clean(d,120);
+localStorage.removeItem("pickup");
+localStorage.removeItem("drop");
+
+applyLang();
+};
 </script>
 
 </body>
