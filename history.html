@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Ride History - Agomoni</title>
 
+<!-- SECURITY: route guard + inactivity timer (runs on load) -->
+<script src="security.js"></script>
+
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&family=Noto+Sans+Bengali&display=swap" rel="stylesheet">
 
 <style>
@@ -124,6 +127,27 @@ h2{
     margin-top:60px;
     color:#aaa;
 }
+
+/* ===== SECURITY ADDITIONS (existing styles above are untouched) ===== */
+.details{
+    margin-top:12px;
+    padding-top:10px;
+    border-top:1px solid rgba(255,255,255,0.12);
+    font-size:13px;
+    color:#ddd;
+    line-height:1.9;
+}
+.srow{display:flex;justify-content:space-between;align-items:center;gap:10px;word-break:break-all;}
+.eye{
+    background:rgba(255,255,255,0.1);
+    border:none;
+    border-radius:8px;
+    padding:3px 10px;
+    cursor:pointer;
+    color:white;
+    font-size:14px;
+}
+.eye:hover{background:rgba(255,122,0,0.4);}
 </style>
 </head>
 
@@ -155,6 +179,8 @@ h2{
 
 <script>
 let currentLang = localStorage.getItem("lang") || "en";
+const $=id=>document.getElementById(id);
+const esc=Security.sanitizeHTML;
 
 /* LANGUAGE */
 const t = {
@@ -167,7 +193,12 @@ history:"History",
 summary:"Total Rides: ",
 clear:"Clear History",
 confirm:"Are you sure you want to delete all ride history?",
-success:"History Cleared Successfully!"
+success:"History Cleared Successfully!",
+receipt:"Receipt",
+driver:"Driver",
+phone:"Driver Phone",
+pay:"Payment",
+notes:"Notes"
 },
 bn:{
 title:"রাইড ইতিহাস",
@@ -178,7 +209,12 @@ history:"ইতিহাস",
 summary:"মোট রাইড: ",
 clear:"সব মুছুন",
 confirm:"আপনি কি সমস্ত রাইড ইতিহাস মুছে ফেলতে চান?",
-success:"ইতিহাস সফলভাবে মুছে ফেলা হয়েছে!"
+success:"ইতিহাস সফলভাবে মুছে ফেলা হয়েছে!",
+receipt:"রসিদ",
+driver:"ড্রাইভার",
+phone:"ড্রাইভারের ফোন",
+pay:"পেমেন্ট",
+notes:"নোট"
 }
 };
 
@@ -192,63 +228,124 @@ loadRides();
 function applyLang(){
 let lang = t[currentLang];
 
-document.getElementById("title").innerText = lang.title;
-document.getElementById("emptyMsg").innerText = lang.empty;
-document.getElementById("clearBtn").innerText = lang.clear;
+$("title").innerText = lang.title;
+$("emptyMsg").innerText = lang.empty;
+$("clearBtn").innerText = lang.clear;
 
-document.getElementById("navHome").innerText = lang.home;
-document.getElementById("navDash").innerText = lang.dash;
-document.getElementById("navHistory").innerText = lang.history;
+$("navHome").innerText = lang.home;
+$("navDash").innerText = lang.dash;
+$("navHistory").innerText = lang.history;
 
-document.getElementById("langBtn").innerText = currentLang==="en"?"EN":"বাংলা";
+$("langBtn").innerText = currentLang==="en"?"EN":"বাংলা";
+}
+
+/* =====================================================
+   SHOW / HIDE for sensitive receipt details
+   Masked by default; auto re-masks after 15 seconds.
+   ===================================================== */
+let secrets={};
+let secretTimers={};
+
+function sRow(id,label,masked,full){
+secrets[id]={masked:masked,full:full,shown:false};
+return `<div class="srow"><span>${label}: <span id="v-${id}">${esc(masked)}</span></span>`+
+       `<button type="button" class="eye" id="e-${id}" onclick="toggleSecret('${id}')" aria-label="Show/Hide">👁</button></div>`;
+}
+
+function renderSecret(id){
+let s=secrets[id];
+$("v-"+id).textContent=s.shown?s.full:s.masked;     /* textContent = XSS-safe */
+$("e-"+id).textContent=s.shown?"🙈":"👁";
+}
+
+function toggleSecret(id){
+let s=secrets[id];
+if(!s) return;
+s.shown=!s.shown;
+renderSecret(id);
+clearTimeout(secretTimers[id]);
+if(s.shown){
+    secretTimers[id]=setTimeout(function(){s.shown=false;renderSecret(id);},15000);
+}
 }
 
 /* LOAD RIDES */
 function loadRides(){
 
 let rides = JSON.parse(localStorage.getItem("rides")) || [];
-let container = document.getElementById("rideList");
+let container = $("rideList");
+let L=t[currentLang];
+secrets={};
 
 container.innerHTML = "";
 
 /* SUMMARY */
 let totalFare = 0;
-rides.forEach(r=> totalFare += r.fare);
+rides.forEach(r=> totalFare += Number(r.fare)||0);
 
-document.getElementById("summary").innerText =
-t[currentLang].summary + rides.length + " | ₹" + totalFare;
+$("summary").innerText =
+L.summary + rides.length + " | ₹" + totalFare;
 
 /* EMPTY */
 if(rides.length === 0){
-document.getElementById("emptyMsg").style.display="block";
+$("emptyMsg").style.display="block";
 return;
 }
 
-document.getElementById("emptyMsg").style.display="none";
+$("emptyMsg").style.display="none";
 
-/* SHOW RIDES */
-rides.slice().reverse().forEach(r=>{
+/* SHOW RIDES — every stored value is escaped before it goes into innerHTML */
+let out="";
+rides.slice().reverse().forEach((r,i)=>{
 
+let veh = ["bike","auto","car"].indexOf(r.vehicle)>-1 ? r.vehicle : "car";
 let icon = "🚗";
-if(r.vehicle==="bike") icon="🏍";
-if(r.vehicle==="auto") icon="🚕";
+if(veh==="bike") icon="🏍";
+if(veh==="auto") icon="🚕";
 
-let html = `
+let details="";
+
+/* receipt number: AGO-••••91C2 */
+if(r.receipt){
+    let rc=String(r.receipt);
+    details+=sRow(i+"-rc",L.receipt,"AGO-••••"+rc.slice(-4),rc);
+}
+
+/* driver name is not sensitive; phone is */
+if(r.driver){
+    details+=`<div>${L.driver}: ${esc(r.driver.name)}</div>`;
+    details+=sRow(i+"-ph",L.phone,Security.maskPhone(r.driver.phone),r.driver.phone);
+}
+
+/* payment: fully hidden by default; Show reveals the masked form only
+   (the real card/UPI number is never stored anywhere) */
+if(r.pay){
+    details+=sRow(i+"-py",L.pay,"••••••••",String(r.pay.method||"").toUpperCase()+" "+r.pay.masked);
+}
+
+/* driver notes */
+if(r.notes){
+    details+=sRow(i+"-nt",L.notes,"••••••",r.notes);
+}
+
+out += `
 <div class="ride">
     <div class="top">
-        <div class="vehicle">${icon} ${r.vehicle.toUpperCase()}</div>
-        <div>${r.date || ""}</div>
+        <div class="vehicle">${icon} ${veh.toUpperCase()}</div>
+        <div>${esc(r.date || "")}</div>
     </div>
 
-    <div class="route">📍 ${r.from} → ${r.to}</div>
+    <div class="route">📍 ${esc(r.from)} → ${esc(r.to)}</div>
 
-    <div class="fare">₹${r.fare}</div>
+    <div class="fare">₹${Number(r.fare)||0}</div>
+
+    ${details?`<div class="details">${details}</div>`:""}
 </div>
 `;
 
-container.innerHTML += html;
-
 });
+
+container.innerHTML = out;
 }
 
 /* CLEAR HISTORY (FIXED ✅) */
@@ -282,6 +379,9 @@ alert("Something went wrong");
 
 /* INIT */
 window.onload = function(){
+if(!Security.isAuthenticated()) return;   /* guard in security.js is already redirecting */
+Security.startInactivity();               /* warning @90s, logout @2 min */
+
 applyLang();
 loadRides();
 };
